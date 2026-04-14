@@ -1,8 +1,10 @@
 const OVERLAY_ID = "gmail-blocker-overlay";
+const WARNING_BAR_ID = "gmail-blocker-warning";
 const FAVICON_LINK_ID = "gmail-blocker-favicon";
 const GMAIL_ICON_SVG = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="52 42 88 66"><path fill="#4285f4" d="M58 108h14V74L52 59v43c0 3.32 2.69 6 6 6"/><path fill="#34a853" d="M120 108h14c3.32 0 6-2.69 6-6V59l-20 15"/><path fill="#fbbc04" d="M120 48v26l20-15v-8c0-7.42-8.47-11.65-14.4-7.2"/><path fill="#ea4335" d="M72 74V48l24 18 24-18v26L96 92"/><path fill="#c5221f" d="M52 51v8l20 15V48l-5.6-4.2c-5.94-4.45-14.4-.22-14.4 7.2"/></svg>')}`;
 let titleObserver = null;
 let faviconObserver = null;
+let warningInterval = null;
 
 function createOverlay() {
   if (document.getElementById(OVERLAY_ID)) return;
@@ -108,31 +110,87 @@ function stopHeadObserver() {
   if (blockerFavicon) blockerFavicon.remove();
 }
 
-function applyState(blocked) {
+function createWarningBar(seconds) {
+  let bar = document.getElementById(WARNING_BAR_ID);
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = WARNING_BAR_ID;
+    Object.assign(bar.style, {
+      position: "fixed",
+      bottom: "0",
+      left: "0",
+      width: "100vw",
+      zIndex: "2147483647",
+      background: "#d32f2f",
+      color: "#fff",
+      textAlign: "center",
+      padding: "10px 0",
+      fontSize: "14px",
+      fontWeight: "600",
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      boxShadow: "0 -2px 8px rgba(0,0,0,0.3)",
+    });
+    document.documentElement.appendChild(bar);
+  }
+  bar.textContent = `Gmail will be blocked in ${seconds} second${seconds !== 1 ? "s" : ""}`;
+}
+
+function removeWarningBar() {
+  const bar = document.getElementById(WARNING_BAR_ID);
+  if (bar) bar.remove();
+}
+
+function startWarningTimer(pausedUntil) {
+  stopWarningTimer();
+  function tick() {
+    const remaining = Math.ceil((pausedUntil - Date.now()) / 1000);
+    if (remaining <= 0) {
+      removeWarningBar();
+      stopWarningTimer();
+      return;
+    }
+    if (remaining <= 60) {
+      createWarningBar(remaining);
+    }
+  }
+  tick();
+  warningInterval = setInterval(tick, 1000);
+}
+
+function stopWarningTimer() {
+  if (warningInterval) {
+    clearInterval(warningInterval);
+    warningInterval = null;
+  }
+  removeWarningBar();
+}
+
+function applyState(blocked, pausedUntil) {
   if (blocked) {
+    stopWarningTimer();
     createOverlay();
     startHeadObserver();
   } else {
     removeOverlay();
     stopHeadObserver();
+    if (pausedUntil) {
+      startWarningTimer(pausedUntil);
+    }
   }
 }
 
-chrome.storage.local.get(["blocked"], ({ blocked }) => {
-  applyState(blocked !== false);
-});
-
-chrome.storage.onChanged.addListener((changes) => {
-  if (changes.blocked) {
-    applyState(changes.blocked.newValue);
-  }
-});
-
-// Re-apply on full DOM load in case document_start ran before <head>/<body> existed
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => {
-    chrome.storage.local.get(["blocked"], ({ blocked }) => {
-      applyState(blocked !== false);
-    });
+function loadAndApply() {
+  chrome.storage.local.get(["blocked", "pausedUntil"], ({ blocked, pausedUntil }) => {
+    applyState(blocked !== false, pausedUntil);
   });
+}
+
+loadAndApply();
+
+chrome.storage.onChanged.addListener(() => {
+  loadAndApply();
+});
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", loadAndApply);
 }

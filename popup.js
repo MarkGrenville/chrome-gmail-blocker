@@ -1,10 +1,13 @@
 const statusEl = document.getElementById("status");
 const timerEl = document.getElementById("timer");
 const btnEl = document.getElementById("action-btn");
+const extendBtn = document.getElementById("extend-btn");
 let countdownInterval = null;
+let currentPausedUntil = null;
 
 function render(blocked, pausedUntil) {
   clearInterval(countdownInterval);
+  currentPausedUntil = pausedUntil;
 
   if (blocked) {
     statusEl.textContent = "Gmail is Blocked";
@@ -15,23 +18,29 @@ function render(blocked, pausedUntil) {
     btnEl.onclick = () => {
       chrome.runtime.sendMessage({ action: "pause" }, () => window.close());
     };
+    extendBtn.style.display = "none";
   } else {
     statusEl.textContent = "Gmail is Unblocked";
     statusEl.className = "status unblocked";
     btnEl.textContent = "Block Now";
     btnEl.className = "btn resume";
     btnEl.onclick = () => {
-      chrome.runtime.sendMessage({ action: "resume" }, () => refresh());
+      chrome.runtime.sendMessage({ action: "resume" });
+    };
+    extendBtn.style.display = "";
+    extendBtn.onclick = () => {
+      chrome.runtime.sendMessage({ action: "extend" });
     };
     if (pausedUntil) {
-      updateCountdown(pausedUntil);
-      countdownInterval = setInterval(() => updateCountdown(pausedUntil), 1000);
+      updateCountdown();
+      countdownInterval = setInterval(updateCountdown, 1000);
     }
   }
 }
 
-function updateCountdown(pausedUntil) {
-  const remaining = Math.max(0, pausedUntil - Date.now());
+function updateCountdown() {
+  if (!currentPausedUntil) return;
+  const remaining = Math.max(0, currentPausedUntil - Date.now());
   if (remaining <= 0) {
     clearInterval(countdownInterval);
     refresh();
@@ -47,5 +56,9 @@ function refresh() {
     render(blocked, pausedUntil);
   });
 }
+
+chrome.storage.onChanged.addListener(() => {
+  refresh();
+});
 
 refresh();

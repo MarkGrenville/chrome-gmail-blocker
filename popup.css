@@ -75,3 +75,15 @@ body {
   background: #ff6b6b;
   color: #fff;
 }
+
+.btn.extend {
+  background: transparent;
+  border: 1.5px solid rgba(81, 207, 102, 0.5);
+  color: #51cf66;
+}
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
